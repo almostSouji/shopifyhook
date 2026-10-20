@@ -20,6 +20,7 @@ import {
 } from "./functions.js";
 import { REST } from "@discordjs/rest";
 import { APIMessage, APIMessageTopLevelComponent } from "discord-api-types/v10";
+import { logger } from "./logger.js";
 
 const PAGE_SIZE = 250 as const;
 
@@ -220,6 +221,7 @@ async function processConfigEntry(
 }
 
 export async function tick(discordRest: REST, config: z.output<typeof Config>) {
+  logger.info("<3");
   const products = await fetchAllProducts(config);
 
   for (const entry of config) {
