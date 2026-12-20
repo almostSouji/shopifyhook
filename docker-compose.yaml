@@ -6,6 +6,11 @@ services:
       - type: bind
         source: ./records
         target: /usr/shophook/records
+      - type: bind
+        source: ./data
+        target: /usr/shophook/data
+        bind:
+          create_host_path: true
     build:
       context: "."
       dockerfile: Dockerfile

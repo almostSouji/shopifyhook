@@ -5,3 +5,4 @@ config.yml
 config.debug.yml
 config.prod.yml
 records/
+data/

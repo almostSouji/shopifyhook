@@ -68,28 +68,20 @@ export const PreparedProductVariantRecord = z.object({
   vendor: z.string(),
 });
 
-export const ProductVariantRecordWithMessageId =
-  PreparedProductVariantRecord.extend({
-    messageId: z.string(),
-  });
-export const ProductVariantRecordsWithMessageId =
-  ProductVariantRecordWithMessageId.array();
+export const ProductVariantRecordWithMessageId = PreparedProductVariantRecord.extend({
+  messageId: z.string(),
+});
+export const ProductVariantRecordsWithMessageId = ProductVariantRecordWithMessageId.array();
 
 export type ProductVariantWithIdMap = Map<
   string,
   z.output<typeof ProductVariantRecordWithMessageId>
 >;
 export type ProductMap = Map<number, z.output<typeof ShopifyProduct>>;
-export type ProductRecords = Map<
-  string,
-  z.output<typeof ProductVariantRecordWithMessageId>
->;
+export type ProductRecords = Map<string, z.output<typeof ProductVariantRecordWithMessageId>>;
 export type ShopProductMap = Map<string, ProductMap>;
 export type ProductFilters = Pick<
   z.output<typeof ConfigEntry>,
   "vendor_any" | "phrase_any" | "allowed_sizes"
 >;
-export type PreparedProductMap = Map<
-  string,
-  z.output<typeof PreparedProductVariantRecord>
->;
+export type PreparedProductMap = Map<string, z.output<typeof PreparedProductVariantRecord>>;

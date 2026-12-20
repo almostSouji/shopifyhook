@@ -2,6 +2,7 @@ import * as z from "zod";
 import {
   Config,
   ConfigEntry,
+  PreparedProductVariantRecord,
   ProductFilters,
   ProductMap,
   ProductRecords,
@@ -21,6 +22,7 @@ import {
 import { REST } from "@discordjs/rest";
 import { APIMessage, APIMessageTopLevelComponent } from "discord-api-types/v10";
 import { logger } from "./logger.js";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 
 const PAGE_SIZE = 250 as const;
 
@@ -37,6 +39,7 @@ async function fetchAllProducts(config: z.output<typeof Config>): Promise<ShopPr
 
 async function cleanupRemovedProducts(
   discordRest: REST,
+  allProducts: ShopProductMap,
   hookBase: `/${string}`,
   discordThreadId: string,
   knownRecords: ProductRecords,
@@ -53,6 +56,13 @@ async function cleanupRemovedProducts(
     });
     removedKeys.add(key);
 
+    const shopProducts = allProducts.get(value.shopBase);
+    const goneFromShop =
+      shopProducts !== undefined &&
+      !shopProducts
+        .get(value.productId)
+        ?.variants.some((variant) => variant.id === value.variantId);
+    await writeData(goneFromShop ? "item_removed" : "item_untracked", value);
     await postJournal(discordRest, hookBase, discordThreadId, `No longer tracking: ${value.name}`);
   }
 
@@ -76,6 +86,64 @@ async function ensureMessage(
   return existingMessage;
 }
 
+const header = [
+  "timestamp",
+  "logtype",
+  "created_timestamp",
+  "updated_timestamp",
+  "product_id",
+  "variant_id",
+  "key",
+  "name",
+  "price",
+  "available",
+  "shop_base",
+  "vendor",
+].join(",");
+
+function csvField(value: unknown) {
+  const str = value === undefined || value === null ? "" : String(value);
+  return /[",\r\n]/.test(str) ? `"${str.replaceAll('"', '""')}"` : str;
+}
+
+async function writeData(logType: string, item: z.output<typeof PreparedProductVariantRecord>) {
+  const file = new URL(`../data/${item.hookId}.csv`, import.meta.url);
+
+  try {
+    await mkdir(new URL(".", file), { recursive: true });
+
+    try {
+      await writeFile(file, `${header}\n`, { flag: "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
+    }
+
+    await appendFile(
+      file,
+      [
+        Date.now(),
+        logType,
+        item.createdTimestamp,
+        item.updatedTimestamp,
+        item.productId,
+        item.variantId,
+        item.key,
+        item.name,
+        item.price,
+        item.available,
+        item.shopBase,
+        item.vendor,
+      ]
+        .map(csvField)
+        .join(",") + "\n",
+    );
+  } catch (error) {
+    logger.error({ err: error, logType, key: item.key }, "Failed to write CSV data");
+  }
+}
+
 async function processJournal(
   discordRest: REST,
   hookBase: `/${string}`,
@@ -84,6 +152,7 @@ async function processJournal(
   knownRecord?: z.output<typeof ProductVariantRecordWithMessageId>,
 ) {
   if (!knownRecord) {
+    await writeData("item_new", comparisonState.newestVersion);
     return await postJournal(
       discordRest,
       hookBase,
@@ -94,6 +163,7 @@ async function processJournal(
 
   if (comparisonState.availableChange) {
     if (comparisonState.availableChange.after) {
+      await writeData("item_available", comparisonState.newestVersion);
       await postJournal(
         discordRest,
         hookBase,
@@ -101,6 +171,7 @@ async function processJournal(
         `Item became available: ${comparisonState.productVariantLink}`,
       );
     } else if (comparisonState.availableChange.before) {
+      await writeData("item_unavailable", comparisonState.newestVersion);
       await postJournal(
         discordRest,
         hookBase,
@@ -111,6 +182,7 @@ async function processJournal(
   }
 
   if (comparisonState.priceChange) {
+    await writeData("item_pricechange", comparisonState.newestVersion);
     await postJournal(
       discordRest,
       hookBase,
@@ -210,6 +282,7 @@ async function processConfigEntry(
 
   const removedKeys = await cleanupRemovedProducts(
     discordRest,
+    allProducts,
     hookBase,
     entry.discord_thread_id,
     knownRecords,
